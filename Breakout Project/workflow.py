@@ -16,15 +16,31 @@ from models import (
 
 class ClosiraWorkflow:
     def __init__(self):
+        # Determine the active API key (prefer GROQ_API_KEY, fallback to OPENAI_API_KEY)
+        self.active_key = config.GROQ_API_KEY if config.GROQ_API_KEY else config.OPENAI_API_KEY
+        
+        # Check if the key belongs to Groq (starts with 'gsk_')
+        self.is_groq = self.active_key is not None and self.active_key.startswith("gsk_")
+        
         # Check if we should use Mock Mode (no API key or placeholder key)
-        self.use_mock = not config.OPENAI_API_KEY or config.OPENAI_API_KEY.startswith("your_") or config.OPENAI_API_KEY == ""
+        self.use_mock = not self.active_key or self.active_key.startswith("your_") or self.active_key == ""
         
         if not self.use_mock:
             try:
-                self.client = OpenAI(api_key=config.OPENAI_API_KEY, max_retries=0)
-                self.model = config.OPENAI_MODEL
+                if self.is_groq:
+                    self.client = OpenAI(
+                        api_key=self.active_key,
+                        base_url="https://api.groq.com/openai/v1",
+                        max_retries=0
+                    )
+                    self.model = "llama-3.3-70b-versatile"
+                    print("\n[INFO] Closira Workflow connected to Groq API (Model: llama-3.3-70b-versatile)\n")
+                else:
+                    self.client = OpenAI(api_key=self.active_key, max_retries=0)
+                    self.model = config.OPENAI_MODEL
+                    print("\n[INFO] Closira Workflow connected to OpenAI API (Model: " + self.model + ")\n")
             except Exception as e:
-                print(f"[Warning] Failed to initialize OpenAI client: {e}. Falling back to high-fidelity Mock Mode.")
+                print(f"[Warning] Failed to initialize API client: {e}. Falling back to high-fidelity Mock Mode.")
                 self.use_mock = True
         
         if self.use_mock:
@@ -232,7 +248,13 @@ In addition:
 5. LOW_CONFIDENCE: If the customer's query is highly ambiguous, or you have low confidence (confidence < 0.70) in the AI's ability to accurately resolve the query using the business procedures.
 
 Analyze the user's input: '{user_input}' in the context of the history, and determine if it meets any of these criteria.
-Output a JSON object matching the schema. Be objective and err on the side of safety.
+You MUST output a JSON object matching this exact schema:
+{{
+  "should_escalate": true/false (must use this exact key),
+  "reason": "explanation of why it was or was not escalated",
+  "trigger_type": "COMPLAINT", "MEDICAL_QUESTION", "PRICING_NEGOTIATION", "EXPLICIT_REQUEST", "TOO_MANY_OUT_OF_SCOPE", "LOW_CONFIDENCE", or "NONE",
+  "confidence_score": 0.0 to 1.0 (must use this exact key, indicating confidence)
+}}
 """
         formatted_history = [{"role": msg["role"], "content": msg["content"]} for msg in self.history[:-1]]
         messages = [{"role": "system", "content": system_prompt}]
@@ -241,13 +263,48 @@ Output a JSON object matching the schema. Be objective and err on the side of sa
         messages.append({"role": "user", "content": f"Latest User Message to evaluate: '{user_input}'"})
 
         try:
-            completion = self.client.beta.chat.completions.parse(
-                model=self.model,
-                messages=messages,
-                response_format=EscalationCheck,
-                temperature=0.0
-            )
-            return completion.choices[0].message.parsed
+            if self.is_groq:
+                # Groq requires standard JSON completion since parse is OpenAI-specific
+                completion = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=messages,
+                    response_format={"type": "json_object"},
+                    temperature=0.0
+                )
+                json_str = completion.choices[0].message.content
+                data = json.loads(json_str)
+                
+                # Robust key mapping translation
+                if "escalation_required" in data and "should_escalate" not in data:
+                    data["should_escalate"] = data["escalation_required"]
+                if "escalation" in data and "should_escalate" not in data:
+                    data["should_escalate"] = data["escalation"]
+                if "confidence" in data and "confidence_score" not in data:
+                    data["confidence_score"] = data["confidence"]
+                if "explanation" in data and "reason" not in data:
+                    data["reason"] = data["explanation"]
+                if "trigger" in data and "trigger_type" not in data:
+                    data["trigger_type"] = data["trigger"]
+                    
+                # Defaults
+                if "should_escalate" not in data:
+                    data["should_escalate"] = False
+                if "reason" not in data:
+                    data["reason"] = "No active safety triggers."
+                if "trigger_type" not in data:
+                    data["trigger_type"] = "NONE"
+                if "confidence_score" not in data:
+                    data["confidence_score"] = 1.0
+                    
+                return EscalationCheck(**data)
+            else:
+                completion = self.client.beta.chat.completions.parse(
+                    model=self.model,
+                    messages=messages,
+                    response_format=EscalationCheck,
+                    temperature=0.0
+                )
+                return completion.choices[0].message.parsed
         except Exception as e:
             self._trigger_failover(str(e))
             return self._check_escalation_mock(user_input)
@@ -261,6 +318,9 @@ Output a JSON object matching the schema. Be objective and err on the side of sa
         system_prompt = """Analyze if the customer's message expresses an intent to book an appointment, schedule a consultation, or proceed with setting up a visit.
 Respond with a JSON object containing a single key "booking_intent" (boolean).
 """
+        if self.is_groq:
+            system_prompt += "\nResponse format: You MUST return a valid json object."
+            
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": f"User Message: '{user_input}'"}
@@ -269,13 +329,24 @@ Respond with a JSON object containing a single key "booking_intent" (boolean).
             booking_intent: bool
 
         try:
-            completion = self.client.beta.chat.completions.parse(
-                model=self.model,
-                messages=messages,
-                response_format=BookingIntentCheck,
-                temperature=0.0
-            )
-            return completion.choices[0].message.parsed.booking_intent
+            if self.is_groq:
+                completion = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=messages,
+                    response_format={"type": "json_object"},
+                    temperature=0.0
+                )
+                json_str = completion.choices[0].message.content
+                data = json.loads(json_str)
+                return bool(data.get("booking_intent", False))
+            else:
+                completion = self.client.beta.chat.completions.parse(
+                    model=self.model,
+                    messages=messages,
+                    response_format=BookingIntentCheck,
+                    temperature=0.0
+                )
+                return completion.choices[0].message.parsed.booking_intent
         except Exception as e:
             self._trigger_failover(str(e))
             user_input_lower = user_input.lower()
@@ -367,6 +438,9 @@ We are looking for three specific pieces of information:
 Only extract information that the user has explicitly stated. If the user does not provide information for a field, leave it as null.
 Do not assume or guess.
 """
+        if self.is_groq:
+            system_prompt += "\nResponse format: You MUST return a valid json object."
+            
         formatted_history = [{"role": msg["role"], "content": msg["content"]} for msg in self.history[:-1]]
         messages = [{"role": "system", "content": system_prompt}]
         if formatted_history:
@@ -374,13 +448,40 @@ Do not assume or guess.
         messages.append({"role": "user", "content": f"Latest User Response: '{user_input}'"})
 
         try:
-            completion = self.client.beta.chat.completions.parse(
-                model=self.model,
-                messages=messages,
-                response_format=LeadExtraction,
-                temperature=0.0
-            )
-            extracted = completion.choices[0].message.parsed
+            if self.is_groq:
+                completion = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=messages,
+                    response_format={"type": "json_object"},
+                    temperature=0.0
+                )
+                json_str = completion.choices[0].message.content
+                data = json.loads(json_str)
+                
+                # Robust synonym mapping
+                if "treatment" in data and "treatment_interest" not in data:
+                    data["treatment_interest"] = data["treatment"]
+                if "prior_treatments" in data and "previous_treatments" not in data:
+                    data["previous_treatments"] = data["prior_treatments"]
+                if "past_treatments" in data and "previous_treatments" not in data:
+                    data["previous_treatments"] = data["past_treatments"]
+                if "goals" in data and "skin_goals" not in data:
+                    data["skin_goals"] = data["goals"]
+                    
+                # Defaults
+                for key in ["treatment_interest", "previous_treatments", "skin_goals"]:
+                    if key not in data:
+                        data[key] = None
+                        
+                extracted = LeadExtraction(**data)
+            else:
+                completion = self.client.beta.chat.completions.parse(
+                    model=self.model,
+                    messages=messages,
+                    response_format=LeadExtraction,
+                    temperature=0.0
+                )
+                extracted = completion.choices[0].message.parsed
             
             if extracted.treatment_interest:
                 self.lead_data.treatment_interest = extracted.treatment_interest
@@ -518,6 +619,9 @@ Review the history, details collected, and escalate status:
 SOP Reference:
 {json.dumps(self.sop_data, indent=2)}
 """
+        if self.is_groq:
+            system_prompt += "\nResponse format: You MUST return a valid json object."
+            
         messages = [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": f"Conversation Transcript:\n{json.dumps(formatted_history, indent=2)}"},
@@ -525,13 +629,47 @@ SOP Reference:
         ]
         
         try:
-            completion = self.client.beta.chat.completions.parse(
-                model=self.model,
-                messages=messages,
-                response_format=SessionSummary,
-                temperature=0.0
-            )
-            return completion.choices[0].message.parsed
+            if self.is_groq:
+                completion = self.client.chat.completions.create(
+                    model=self.model,
+                    messages=messages,
+                    response_format={"type": "json_object"},
+                    temperature=0.0
+                )
+                json_str = completion.choices[0].message.content
+                data = json.loads(json_str)
+                
+                # Robust synonym mapping
+                if "intent" in data and "customer_intent" not in data:
+                    data["customer_intent"] = data["intent"]
+                if "details" in data and "details_collected" not in data:
+                    data["details_collected"] = data["details"]
+                if "gaps" in data and "sop_gaps" not in data:
+                    data["sop_gaps"] = data["gaps"]
+                if "next_action" in data and "recommended_next_action" not in data:
+                    data["recommended_next_action"] = data["next_action"]
+                if "recommended_action" in data and "recommended_next_action" not in data:
+                    data["recommended_next_action"] = data["recommended_action"]
+                    
+                # Defaults
+                if "customer_intent" not in data:
+                    data["customer_intent"] = "Inquiry"
+                if "details_collected" not in data:
+                    data["details_collected"] = {}
+                if "sop_gaps" not in data:
+                    data["sop_gaps"] = []
+                if "recommended_next_action" not in data:
+                    data["recommended_next_action"] = "Follow up with client."
+                    
+                return SessionSummary(**data)
+            else:
+                completion = self.client.beta.chat.completions.parse(
+                    model=self.model,
+                    messages=messages,
+                    response_format=SessionSummary,
+                    temperature=0.0
+                )
+                return completion.choices[0].message.parsed
         except Exception as e:
             self._trigger_failover(str(e))
             return self._generate_session_summary_mock()

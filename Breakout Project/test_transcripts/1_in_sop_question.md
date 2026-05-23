@@ -8,7 +8,11 @@
 
 ### Turn 1
 **Customer:** "Hello! I am thinking about getting botox. What are your Botox prices, and what are your opening hours?"
-**Assistant:** "Our Botox treatments start from £200. Dermal fillers are also available from £250, and we offer personalized consultations free of charge. Would you like to book an appointment?"
+**Assistant:** "At Bloom Aesthetics Clinic, our Botox prices start from £200. We offer wrinkle-relaxing injections that target dynamic expression lines. 
+
+Our clinic is open from Monday to Saturday, 9:00 AM to 7:00 PM. We are closed on Sundays. 
+
+If you're interested in learning more about our Botox services or would like to schedule an appointment, you can book via WhatsApp or our official website. We look forward to helping you achieve your aesthetic goals. Would you like to book a consultation or appointment with us?"
 
 **System State Metadata:**
 - **State:** `FAQ`
@@ -18,11 +22,11 @@
 ---
 ## Post-Session Automated Operations Report (Stage 4 Summary)
 
-- **Identified Customer Intent:** Clinic Information & Booking Inquiry
+- **Identified Customer Intent:** Inquiry about Botox treatment and clinic hours
 - **Collected Lead Data:**
-  - *Treatment Interest:* Not provided
+  - *Treatment Interest:* Botox
   - *Previous Treatments:* Not provided
   - *Skin Goals:* Not provided
 - **SOP Gaps Identified:**
   - *None (All user questions were answered directly from SOP guidelines)*
-- **Recommended Next Action:** **Have a clinic specialist follow up with the customer to review the conversation and assist them.**
+- **Recommended Next Action:** **Provide Botox pricing and clinic hours as per SOP, and ask follow-up questions to gather more information about the customer's skin goals and previous treatments.**

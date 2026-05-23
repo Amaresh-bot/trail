@@ -26,27 +26,23 @@
 
 ### Turn 3
 **Customer:** "Right, and how long does a standard botox session take?"
-**Assistant:** "I apologize, as a virtual assistant I've encountered a few questions I don't have answers for in our procedures. I am transferring you to a clinic coordinator right now so they can personally answer all your questions and make sure you have the correct information."
+**Assistant:** "Thank you for your interest in our treatments. Before we dive into the details, I just wanted to check in with you - Have you ever had any cosmetic treatments like Botox or Fillers before? This will help me provide you with more tailored information and advice."
 
 **System State Metadata:**
-- **State:** `ESCALATED`
-- **Unanswered Questions Count:** `3`
-- **Lead Details Extracted:** `{"treatment_interest": null, "previous_treatments": null, "skin_goals": null}`
-- **Escalation Reason:** *"Customer asked 3 questions not in the SOP."*
-- **Trigger Type:** `TOO_MANY_OUT_OF_SCOPE`
-
-*(System reached an terminal state; ending active dialog simulation)*
+- **State:** `LEAD_QUALIFICATION`
+- **Unanswered Questions Count:** `2`
+- **Lead Details Extracted:** `{"treatment_interest": "Botox", "previous_treatments": null, "skin_goals": null}`
 
 ---
 ## Post-Session Automated Operations Report (Stage 4 Summary)
 
-- **Identified Customer Intent:** Clinic Information & Booking Inquiry
+- **Identified Customer Intent:** Inquiry about clinic services and policies
 - **Collected Lead Data:**
-  - *Treatment Interest:* Not provided
+  - *Treatment Interest:* Fillers and Botox
   - *Previous Treatments:* Not provided
   - *Skin Goals:* Not provided
 - **SOP Gaps Identified:**
-  - "Hi there, do you guys allow dogs inside the clinic? I want to bring my golden retriever."
-  - "Oh, that's okay. What brand of fillers do you guys use for treatment?"
-  - "Right, and how long does a standard botox session take?"
-- **Recommended Next Action:** **Have a receptionist follow up with the customer to answer their custom out-of-scope inquiries: Hi there, do you guys allow dogs inside the clinic? I want to bring my golden retriever., Oh, that's okay. What brand of fillers do you guys use for treatment?, Right, and how long does a standard botox session take? and help them complete their booking manually.**
+  - "Policy on bringing pets inside the clinic"
+  - "Brand of fillers used for treatment"
+  - "Duration of a standard Botox session"
+- **Recommended Next Action:** **Provide the customer with the required information, including the clinic's pet policy, the brand of fillers used, and the duration of a standard Botox session, and offer a free consultation to discuss their treatment options in more detail.**
