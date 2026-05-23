@@ -1,0 +1,32 @@
+{
+  "business_name": "Bloom Aesthetics Clinic",
+  "hours": "Monday to Saturday, 9:00 AM to 7:00 PM (Closed on Sundays)",
+  "services": [
+    {
+      "name": "Botox",
+      "price": "from £200",
+      "description": "Wrinkle-relaxing injections targeting dynamic expression lines."
+    },
+    {
+      "name": "Fillers",
+      "price": "from £250",
+      "description": "Dermal fillers for volume enhancement and facial contouring."
+    },
+    {
+      "name": "Consultations",
+      "price": "Free",
+      "description": "Personalized assessment and treatment planning with our expert aesthetics practitioners."
+    }
+  ],
+  "booking_instructions": "Booking can be done via WhatsApp or our official website. A 24-hour notice is strictly required for cancellations or rescheduling.",
+  "escalation_policy": {
+    "triggers": [
+      "Any customer complaint, dispute, or expression of significant frustration/anger",
+      "Any clinical or medical questions regarding side effects, safety, pregnancy, recovery time, or clinical procedures",
+      "Any pricing negotiations, discount requests, or bargaining over service costs",
+      "Explicit request by the customer to speak with a human agent or manager",
+      "More than 2 unanswered or out-of-scope questions"
+    ],
+    "unanswered_questions_threshold": 2
+  }
+}
